@@ -1,18 +1,28 @@
-import pandas as pd
-from datetime import datetime
+import json
+import os
 
-from src.utils import reading_excel
+from src.utils import filtrations_cards, get_currency_rates, get_stock_prise, greeting, top_transactions
 
 
-def json_finish(date_end, date_start=None):
-    date_end = datetime.strptime(date_end, '%d-%m-%Y')
-    date_start = datetime(1, date_end.month, date_end.year)
-    data = reading_excel()
-    data["Дата платежа"] = pd.to_datetime(data["Дата платежа"], dayfirst=True)
-    data_range_date = data.loc[date_start <= data["Дата платежа"]].loc[data["Дата платежа"] <= date_end]
-    return
+def read_user_json():
+    settings = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data/user_settings.json")
+    with open(settings) as json_file:
+        data_user = json.load(json_file)
+    return data_user
 
-if __name__ == '__main__':
-    json_finish("2026-05-05")
 
-    
+def generator_json(data):
+    result = {}
+
+    result["greeting"] = greeting()
+    result["cards"] = filtrations_cards(data)
+    result["top_transactions"] = top_transactions(data)
+    data_user = read_user_json()
+    result["currency_rates"] = get_currency_rates(data_user["user_currencies"])
+    result["stock_prise"] = get_stock_prise(data_user["user_stocks"])
+
+    return json.dumps(result, indent=2, ensure_ascii=False)
+
+
+if __name__ == "__main__":
+    print(generator_json())
