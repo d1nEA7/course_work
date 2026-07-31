@@ -5,7 +5,7 @@ from src.views import generator_json
 
 data = read_excel()
 print("Демонстрация веб отчетов")
-print(generator_json(data))
+print(generator_json(data, "2021-12-31 16:44:00"))
 print("Демонстрация сервисов")
 print(top_cashback(data, 2021, 3))
 print("Демонстрация отчетов")

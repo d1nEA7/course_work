@@ -1,6 +1,8 @@
 import datetime
 import json
 import os
+import logging
+import time
 
 import finnhub
 import pandas as pd
@@ -17,34 +19,83 @@ def get_currency_rates(currencies: list) -> list:
 
     api_key = os.getenv("API_KEY")
     if not api_key:
+        logging.error("API_KEY для валют не найден в .env")
         return []
 
-    try:
-        result = []
-        for currency in currencies:
+    result = []
+    for currency in currencies:
+        try:
             url = f"https://v6.exchangerate-api.com/v6/{api_key}/latest/{currency}"
-            data = requests.get(url, timeout=10).json()
+            response = requests.get(url, timeout=10)
 
-            if data.get("result") != "success":
+            if response.status_code != 200:
+                logging.error(f"Ошибка HTTP {response.status_code} для {currency}")
                 continue
 
-            rates = data.get("conversion_rates", {}).get("RUB")
-            if rates:
-                result.append({"currency": currency, "rate": round(float(rates), 2)})
-        return result
-    except Exception:
-        return []
+            data = response.json()
+
+            if data.get("result") != "success":
+                logging.error(f"Ошибка API для {currency}: {data.get('error-type', 'unknown')}")
+                continue
+
+            rates = data.get("conversion_rates", {})
+            rub_rate = rates.get("RUB")
+
+            if rub_rate is None:
+                logging.warning(f"Курс RUB не найден для {currency}")
+                continue
+
+            result.append({"currency": currency, "rate": round(float(rub_rate), 2)})
+
+        except requests.exceptions.Timeout:
+            logging.error(f"Таймаут для {currency}")
+            continue
+        except requests.exceptions.ConnectionError:
+            logging.error(f"Ошибка соединения для {currency}")
+            continue
+        except Exception as e:
+            logging.error(f"Ошибка для {currency}: {e}")
+            continue
+
+    return result
 
 
 def get_stock_prise(list_stocks: list) -> list:
     """Получает текущие цены акций через Finnhub API."""
-    finnhub_client = finnhub.Client(api_key=os.getenv("API_KEY_2"))
+    if not list_stocks:
+        return []
+
+    api_key = os.getenv("API_KEY_2")
+    if not api_key:
+        logging.error("API_KEY_2 не найден в .env")
+        return []
+
+    try:
+        finnhub_client = finnhub.Client(api_key=api_key)
+    except Exception as e:
+        logging.error(f"Ошибка инициализации Finnhub: {e}")
+        return []
+
     result = []
     for stock in list_stocks:
-        quote = finnhub_client.quote(stock)
-        price = quote.get("c")
-        if price:
-            result.append({"stock": stock, "price": price})
+        try:
+            quote = finnhub_client.quote(stock)
+
+            if not quote or "c" not in quote:
+                logging.warning(f"Нет данных для {stock}")
+                continue
+
+            price = quote.get("c")
+            if price is None or price == 0:
+                logging.warning(f"Цена для {stock} отсутствует")
+                continue
+
+            result.append({"stock": stock, "price": round(price, 2)})
+
+        except Exception as e:
+            logging.error(f"Ошибка для {stock}: {e}")
+            continue
+
     return result
 
 
@@ -52,19 +103,14 @@ def read_excel() -> pd.DataFrame:
     """Читает Excel-файл с транзакциями."""
     path = os.path.join(os.path.dirname(__file__), "..", "data", "operations.xlsx")
     operations_data = pd.read_excel(path)
-
-    # Заполняем только числовые колонки (не даты!)
     numeric_cols = operations_data.select_dtypes(include=['number']).columns
     operations_data[numeric_cols] = operations_data[numeric_cols].fillna(0)
-
     data = operations_data.sort_values(by="Сумма операции")
     return data
 
 
 def filter_transactions_by_date(df: pd.DataFrame, date_str: str) -> pd.DataFrame:
-    """
-    Фильтрует транзакции с начала месяца по указанную дату.
-    """
+    """Фильтрует транзакции с начала месяца по указанную дату."""
     if df.empty:
         return df
 
@@ -79,12 +125,10 @@ def filter_transactions_by_date(df: pd.DataFrame, date_str: str) -> pd.DataFrame
         )
 
         mask = (df_copy["Дата операции"] >= start_of_month) & (df_copy["Дата операции"] <= dt)
-        filtered_df = df_copy.loc[mask].copy()
-
-        return filtered_df
+        return df_copy.loc[mask].copy()
 
     except Exception as e:
-        print(f"Ошибка фильтрации по дате: {e}")
+        logging.error(f"Ошибка фильтрации: {e}")
         return df
 
 
@@ -101,7 +145,7 @@ def filtrations_cards(data: pd.DataFrame) -> list:
 
     result = []
     for card, expenses in group_expenses_pd.items():
-        if pd.isna(card) or card == 0 or card == "0" or str(card).strip() == "":
+        if pd.isna(card) or card == 0 or card == "0":
             continue
 
         cashback = round(expenses / 100, 2)

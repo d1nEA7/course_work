@@ -19,7 +19,7 @@ def read_user_json():
     return data_user
 
 
-def generator_json(data):
+def generator_json(data, date_str: str = None):
     """Генерирует JSON-ответ для главной страницы."""
     result = {}
 
