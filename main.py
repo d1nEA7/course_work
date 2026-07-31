@@ -1,9 +1,9 @@
 from src.reports import spending_by_category
 from src.services import top_cashback
-from src.utils import reading_excel
+from src.utils import read_excel
 from src.views import generator_json
 
-data = reading_excel()
+data = read_excel()
 print("Демонстрация веб отчетов")
 print(generator_json(data))
 print("Демонстрация сервисов")

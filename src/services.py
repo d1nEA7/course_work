@@ -4,7 +4,7 @@ from calendar import monthrange
 
 import pandas as pd
 
-from src.utils import reading_excel
+from src.utils import read_excel
 
 
 def top_cashback(data, year, month):
@@ -13,44 +13,60 @@ def top_cashback(data, year, month):
     if data.empty:
         return json.dumps({}, indent=4, ensure_ascii=False)
 
-    # Удаляем строки с пустыми датами
-    data = data.dropna(subset=["Дата платежа"])
-
-    if data.empty:
+    # Проверяем наличие колонки
+    if "Дата платежа" not in data.columns:
         return json.dumps({}, indent=4, ensure_ascii=False)
 
+    # Создаём копию данных
+    df = data.copy()
+
+    # 1. Удаляем пустые строки
+    df = df.dropna(subset=["Дата платежа"])
+
+    # 2. Удаляем строки, где дата = "0" или 0 (число)
+    df = df[df["Дата платежа"] != "0"]
+    df = df[df["Дата платежа"] != 0]
+    df = df[df["Дата платежа"].astype(str).str.strip() != ""]
+
+    # 3. Преобразуем даты и удаляем невалидные
+    df["Дата платежа"] = pd.to_datetime(
+        df["Дата платежа"],
+        format="%d.%m.%Y",
+        errors="coerce"
+    )
+
+    # 4. Удаляем строки, где дата невалидна (NaT)
+    df = df.dropna(subset=["Дата платежа"])
+
+    if df.empty:
+        return json.dumps({}, indent=4, ensure_ascii=False)
+
+    # Фильтруем по году и месяцу
     first_day = pd.Timestamp(datetime.date(year, month, 1))
     last_day = pd.Timestamp(datetime.date(year, month, monthrange(year, month)[1]))
 
-    data_sort = data[["Дата платежа", "Сумма платежа", "Категория"]]
+    df = df[(df["Дата платежа"] >= first_day) & (df["Дата платежа"] <= last_day)]
 
-    # Фильтруем по дате
-    data_filter = data_sort[
-        (
-                (pd.to_datetime(data_sort["Дата платежа"], format="%d.%m.%Y") >= first_day) &
-                (pd.to_datetime(data_sort["Дата платежа"], format="%d.%m.%Y") <= last_day)
-        )
-    ]
-
-    if data_filter.empty:
+    if df.empty:
         return json.dumps({}, indent=4, ensure_ascii=False)
 
-    # ✅ БЕРЁМ ТОЛЬКО РАСХОДЫ (отрицательные суммы)
-    data_filter = data_filter[data_filter["Сумма платежа"] < 0]
 
-    if data_filter.empty:
+    df = df[df["Сумма платежа"] < 0]
+
+    if df.empty:
         return json.dumps({}, indent=4, ensure_ascii=False)
 
-    group_expenses_pd = round(data_filter.groupby("Категория")["Сумма платежа"].sum().abs(), 2).reset_index()
-    expenses_pd = group_expenses_pd.sort_values(by="Сумма платежа", ascending=False).head(3)
+    # Группируем по категориям
+    group_expenses = round(df.groupby("Категория")["Сумма платежа"].sum().abs(), 2).reset_index()
+    top_expenses = group_expenses.sort_values(by="Сумма платежа", ascending=False).head(3)
 
     result = {}
-    for _, row in expenses_pd.iterrows():
+    for _, row in top_expenses.iterrows():
         result[row["Категория"]] = int(round(row["Сумма платежа"] / 100, 0))
 
     return json.dumps(result, indent=4, ensure_ascii=False)
 
 
 if __name__ == "__main__":
-    data = reading_excel()
+    data = read_excel()
     print(top_cashback(data, 2021, 3))

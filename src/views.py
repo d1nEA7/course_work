@@ -6,8 +6,8 @@ from src.utils import (
     get_currency_rates,
     get_stock_prise,
     greeting,
-    reading_excel,
-    top_transactions
+    read_excel,
+    top_transactions, read_excel
 )
 
 
@@ -35,5 +35,5 @@ def generator_json(data):
 
 
 if __name__ == "__main__":
-    data = reading_excel()
+    data = read_excel()
     print(generator_json(data))

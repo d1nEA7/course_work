@@ -30,7 +30,7 @@ def get_currency_rates(currencies: list) -> list:
 
             rates = data.get("conversion_rates", {}).get("RUB")
             if rates:
-                result.append({"currency": currency, "rates": round(float(rates), 2)})
+                result.append({"currency": currency, "rate": round(float(rates), 2)})
         return result
     except Exception:
         return []
@@ -52,14 +52,40 @@ def read_excel() -> pd.DataFrame:
     """Читает Excel-файл с транзакциями."""
     path = os.path.join(os.path.dirname(__file__), "..", "data", "operations.xlsx")
     operations_data = pd.read_excel(path)
-    operations_data = operations_data.fillna(0)
+
+    # Заполняем только числовые колонки (не даты!)
+    numeric_cols = operations_data.select_dtypes(include=['number']).columns
+    operations_data[numeric_cols] = operations_data[numeric_cols].fillna(0)
+
     data = operations_data.sort_values(by="Сумма операции")
     return data
 
 
-def reading_excel() -> pd.DataFrame:
-    """Алиас для read_excel (для обратной совместимости)."""
-    return read_excel()
+def filter_transactions_by_date(df: pd.DataFrame, date_str: str) -> pd.DataFrame:
+    """
+    Фильтрует транзакции с начала месяца по указанную дату.
+    """
+    if df.empty:
+        return df
+
+    try:
+        dt = datetime.datetime.strptime(date_str, "%Y-%m-%d %H:%M:%S")
+        start_of_month = datetime.datetime(dt.year, dt.month, 1)
+
+        df_copy = df.copy()
+        df_copy["Дата операции"] = pd.to_datetime(
+            df_copy["Дата операции"],
+            format="%d.%m.%Y %H:%M:%S"
+        )
+
+        mask = (df_copy["Дата операции"] >= start_of_month) & (df_copy["Дата операции"] <= dt)
+        filtered_df = df_copy.loc[mask].copy()
+
+        return filtered_df
+
+    except Exception as e:
+        print(f"Ошибка фильтрации по дате: {e}")
+        return df
 
 
 def filtrations_cards(data: pd.DataFrame) -> list:
@@ -75,6 +101,9 @@ def filtrations_cards(data: pd.DataFrame) -> list:
 
     result = []
     for card, expenses in group_expenses_pd.items():
+        if pd.isna(card) or card == 0 or card == "0" or str(card).strip() == "":
+            continue
+
         cashback = round(expenses / 100, 2)
         card_str = str(card)
         last_digits = card_str.replace("*", "").strip()
@@ -88,7 +117,7 @@ def filtrations_cards(data: pd.DataFrame) -> list:
 
 
 def top_transactions(data: pd.DataFrame) -> list:
-    """Возвращает топ-5 транзакций по сумме платежа."""
+    """Возвращает топ-5 транзакций по модулю суммы."""
     if data.empty:
         return []
 
@@ -100,7 +129,8 @@ def top_transactions(data: pd.DataFrame) -> list:
         data["Описание"] = ""
 
     data = data[["Дата платежа", "Сумма платежа", "Категория", "Описание"]]
-    expenses_pd = data.sort_values(by="Сумма платежа", ascending=False).head(5)
+    data["abs_amount"] = data["Сумма платежа"].abs()
+    expenses_pd = data.sort_values(by="abs_amount", ascending=False).head(5)
 
     result = []
     for _, row in expenses_pd.iterrows():
@@ -122,12 +152,12 @@ def greeting() -> str:
         return "Доброе утро"
     elif 12 <= hour <= 17:
         return "Добрый день"
-    elif 18 <= hour <= 23:
+    elif 18 <= hour <= 22:
         return "Добрый вечер"
     else:
         return "Доброй ночи"
 
 
 if __name__ == "__main__":
-    data = reading_excel()
+    data = read_excel()
     print(filtrations_cards(data))
