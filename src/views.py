@@ -1,14 +1,7 @@
 import json
 import os
 
-from src.utils import (
-    filtrations_cards,
-    get_currency_rates,
-    get_stock_prise,
-    greeting,
-    read_excel,
-    top_transactions, read_excel
-)
+from src.utils import filtrations_cards, get_currency_rates, get_stock_prise, greeting, read_excel, top_transactions
 
 
 def read_user_json():

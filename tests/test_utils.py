@@ -1,12 +1,7 @@
 import pandas as pd
 import pytest
-from src.utils import (
-    filtrations_cards,
-    get_currency_rates,
-    get_stock_prise,
-    greeting,
-    top_transactions
-)
+
+from src.utils import filtrations_cards, get_currency_rates, get_stock_prise, greeting, top_transactions
 
 
 def test_filtrations_cards(sample_data_cards: pd.DataFrame):
